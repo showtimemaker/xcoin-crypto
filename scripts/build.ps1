@@ -42,13 +42,13 @@ if ($LASTEXITCODE -ne 0) {
     throw "CMake configure failed with exit code $LASTEXITCODE"
 }
 
-& $cmakeCommand.Source --build $BuildDir --parallel
+& $cmakeCommand.Source --build $BuildDir --config $BuildType --parallel
 if ($LASTEXITCODE -ne 0) {
     throw "CMake build failed with exit code $LASTEXITCODE"
 }
 
 if (-not [string]::IsNullOrWhiteSpace($InstallPrefix)) {
-    & $cmakeCommand.Source --install $BuildDir --prefix $InstallPrefix
+    & $cmakeCommand.Source --install $BuildDir --config $BuildType --prefix $InstallPrefix
     if ($LASTEXITCODE -ne 0) {
         throw "CMake install failed with exit code $LASTEXITCODE"
     }
