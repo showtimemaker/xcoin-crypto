@@ -27,12 +27,12 @@ if ([string]::IsNullOrWhiteSpace($BuildDir)) {
     $BuildDir = Join-Path $libraryRoot "build\xcoin-crypto"
 }
 
-$buildArgs = @(
-    "-BuildType", $BuildType,
-    "-BuildDir", $BuildDir
-)
+$buildArgs = @{
+    BuildType = $BuildType
+    BuildDir = $BuildDir
+}
 if ($Shared) {
-    $buildArgs += "-Shared"
+    $buildArgs.Shared = $true
 }
 
 & (Join-Path $PSScriptRoot "build.ps1") @buildArgs
@@ -41,7 +41,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $ctestCommand = Get-Command ctest -ErrorAction Stop
-& $ctestCommand.Source --test-dir $BuildDir --output-on-failure
+& $ctestCommand.Source --test-dir $BuildDir -C $BuildType --output-on-failure
 if ($LASTEXITCODE -ne 0) {
     throw "CTest failed with exit code $LASTEXITCODE"
 }
