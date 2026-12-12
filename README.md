@@ -77,14 +77,6 @@ xcoin_crypto_status status =
                                           &keys);
 ```
 
-Rust, C, or Flutter FFI bindings should declare only the public C ABI in
-`xcoin_crypto.h` and pass fixed-length buffers described by its constants.
+## License
 
-The Rust wallet integration is in [`xcoin-wallet-rust`](../xcoin-wallet-rust).
-It compiles this C library and exposes wallet APIs to
-[`xcoin-wallet-cli`](../xcoin-wallet-cli). The CLI does not link to the C library
-directly; the dependency chain is:
-
-```text
-xcoin-wallet-cli -> xcoin-wallet-rust -> xcoin-crypto
-```
+This project is licensed under the MIT License. See [LICENSE](LICENSE).
