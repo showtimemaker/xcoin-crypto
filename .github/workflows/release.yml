@@ -18,16 +18,33 @@ jobs:
         include:
           - platform: linux-x64
             runner: ubuntu-latest
+            target: desktop-posix
           - platform: linux-arm64
             runner: ubuntu-24.04-arm
+            target: desktop-posix
           - platform: macos-x64
             runner: macos-15-intel
+            target: desktop-posix
           - platform: macos-arm64
             runner: macos-15
+            target: desktop-posix
           - platform: windows-x64
             runner: windows-latest
+            target: windows
           - platform: windows-arm64
             runner: windows-11-arm
+            target: windows
+          - platform: android-arm64-v8a
+            runner: ubuntu-latest
+            target: android
+            abi: arm64-v8a
+          - platform: android-x86_64
+            runner: ubuntu-latest
+            target: android
+            abi: x86_64
+          - platform: ios-arm64
+            runner: macos-latest
+            target: ios
 
     steps:
       - name: Check out source
@@ -44,7 +61,7 @@ jobs:
           fi
 
       - name: Build POSIX shared library
-        if: runner.os != 'Windows'
+        if: matrix.target == 'desktop-posix'
         shell: bash
         run: |
           ./scripts/build.sh \
@@ -53,7 +70,7 @@ jobs:
             --install-prefix "dist/${{ matrix.platform }}"
 
       - name: Build Windows shared library
-        if: runner.os == 'Windows'
+        if: matrix.target == 'windows'
         shell: pwsh
         run: |
           ./scripts/build.ps1 `
@@ -61,8 +78,48 @@ jobs:
             -BuildDir "build/xcoin-crypto-${{ matrix.platform }}" `
             -InstallPrefix "dist/${{ matrix.platform }}"
 
+      - name: Build Android shared library
+        if: matrix.target == 'android'
+        shell: bash
+        run: |
+          set -euo pipefail
+          toolchain="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake"
+          test -f "$toolchain"
+          cmake \
+            -S . \
+            -B "build/xcoin-crypto-${{ matrix.platform }}" \
+            -DCMAKE_TOOLCHAIN_FILE="$toolchain" \
+            -DANDROID_ABI="${{ matrix.abi }}" \
+            -DANDROID_PLATFORM=android-21 \
+            -DBUILD_TESTING=OFF \
+            -DBUILD_SHARED_LIBS=ON \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build "build/xcoin-crypto-${{ matrix.platform }}" --parallel
+          cmake --install "build/xcoin-crypto-${{ matrix.platform }}" --prefix "dist/${{ matrix.platform }}"
+
+      - name: Build iOS static library
+        if: matrix.target == 'ios'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake \
+            -S . \
+            -B "build/xcoin-crypto-${{ matrix.platform }}" \
+            -G Xcode \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+            -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DBUILD_TESTING=OFF \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build "build/xcoin-crypto-${{ matrix.platform }}" --config Release --parallel
+          cmake --install "build/xcoin-crypto-${{ matrix.platform }}" \
+            --config Release \
+            --prefix "dist/${{ matrix.platform }}"
+
       - name: Package POSIX archive
-        if: runner.os != 'Windows'
+        if: matrix.target != 'windows'
         shell: bash
         run: |
           mkdir -p artifacts
@@ -70,7 +127,7 @@ jobs:
           tar -C "dist/${{ matrix.platform }}" -czf "$archive" .
 
       - name: Package Windows archive
-        if: runner.os == 'Windows'
+        if: matrix.target == 'windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force artifacts | Out-Null
@@ -105,8 +162,8 @@ jobs:
         run: |
           set -euo pipefail
           archive_count="$(find release -maxdepth 1 -type f \( -name '*.tar.gz' -o -name '*.zip' \) | wc -l | tr -d ' ')"
-          if [[ "$archive_count" != "6" ]]; then
-            echo "::error::Expected 6 platform archives, found ${archive_count}"
+          if [[ "$archive_count" != "9" ]]; then
+            echo "::error::Expected 9 platform archives, found ${archive_count}"
             find release -maxdepth 1 -type f -print
             exit 1
           fi
