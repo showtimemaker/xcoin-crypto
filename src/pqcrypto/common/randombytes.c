@@ -2,7 +2,8 @@
 // (src/pqcrypto/common/randombytes.h) and provides it from its own RNG, so a
 // tool built outside the node supplies its own.
 //
-//   macOS / FreeBSD / OpenBSD: arc4random_buf   (kernel CSPRNG, cannot fail)
+//   Android:                   getrandom(2) syscall, /dev/urandom fallback
+//   iOS / macOS / BSD:         arc4random_buf (kernel CSPRNG, cannot fail)
 //   Linux:                     getrandom(2) via syscall, no libc version floor
 //   Windows:                   BCryptGenRandom  (links bcrypt)
 #if defined(__linux__) && !defined(_GNU_SOURCE)
@@ -25,6 +26,64 @@ int randombytes(uint8_t *output, size_t n) {
     NTSTATUS status =
         BCryptGenRandom(NULL, output, (ULONG)n, BCRYPT_USE_SYSTEM_PREFERRED_RNG);
     return status == 0 ? 0 : 1;
+}
+
+#elif defined(__ANDROID__)
+
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+static int android_read_urandom(uint8_t *output, size_t n) {
+    int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+        return 1;
+    }
+
+    size_t done = 0;
+    while (done < n) {
+        ssize_t ret = read(fd, output + done, n - done);
+        if (ret < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            close(fd);
+            return 1;
+        }
+        if (ret == 0) {
+            close(fd);
+            return 1;
+        }
+        done += (size_t)ret;
+    }
+
+    close(fd);
+    return 0;
+}
+
+int randombytes(uint8_t *output, size_t n) {
+    if (n == 0) {
+        return 0;
+    }
+#ifdef SYS_getrandom
+    size_t done = 0;
+    while (done < n) {
+        long ret = syscall(SYS_getrandom, output + done, n - done, 0);
+        if (ret > 0) {
+            done += (size_t)ret;
+            continue;
+        }
+        if (ret < 0 && errno == EINTR) {
+            continue;
+        }
+        break;
+    }
+    if (done == n) {
+        return 0;
+    }
+#endif
+    return android_read_urandom(output, n);
 }
 
 #elif defined(__linux__)
@@ -52,7 +111,16 @@ int randombytes(uint8_t *output, size_t n) {
     return 0;
 }
 
-#else // macOS, FreeBSD, OpenBSD, and every other arc4random platform
+#elif defined(__APPLE__)
+
+#include <stdlib.h>
+
+int randombytes(uint8_t *output, size_t n) {
+    arc4random_buf(output, n);
+    return 0;
+}
+
+#else // FreeBSD, OpenBSD, and other arc4random platforms
 
 #include <stdlib.h>
 
