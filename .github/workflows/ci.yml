@@ -50,3 +50,59 @@ jobs:
       - name: Build and test shared library
         shell: pwsh
         run: ./scripts/test.ps1 -Shared -BuildDir build/xcoin-crypto-shared
+
+  test-android:
+    name: Compile Android (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        abi:
+          - arm64-v8a
+          - x86_64
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Compile Android static library
+        shell: bash
+        run: |
+          set -euo pipefail
+          toolchain="$ANDROID_NDK_LATEST_HOME/build/cmake/android.toolchain.cmake"
+          test -f "$toolchain"
+          cmake \
+            -S . \
+            -B "build/xcoin-crypto-android-${{ matrix.abi }}" \
+            -DCMAKE_TOOLCHAIN_FILE="$toolchain" \
+            -DANDROID_ABI="${{ matrix.abi }}" \
+            -DANDROID_PLATFORM=android-21 \
+            -DBUILD_TESTING=OFF \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build "build/xcoin-crypto-android-${{ matrix.abi }}" --parallel
+
+  test-ios:
+    name: Compile iOS (arm64)
+    runs-on: macos-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Compile iOS static library
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake \
+            -S . \
+            -B build/xcoin-crypto-ios \
+            -G Xcode \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+            -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DBUILD_TESTING=OFF \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/xcoin-crypto-ios --parallel
