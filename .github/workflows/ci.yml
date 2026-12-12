@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-posix:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux
+            runner: ubuntu-latest
+          - os: macos
+            runner: macos-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build and test static library
+        run: ./scripts/test.sh
+
+      - name: Build and test shared library
+        run: ./scripts/test.sh --shared --build-dir build/xcoin-crypto-shared
+
+  test-windows:
+    name: Test (windows)
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Build and test static library
+        shell: pwsh
+        run: ./scripts/test.ps1
+
+      - name: Build and test shared library
+        shell: pwsh
+        run: ./scripts/test.ps1 -Shared -BuildDir build/xcoin-crypto-shared
